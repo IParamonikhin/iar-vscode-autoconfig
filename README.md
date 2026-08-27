@@ -7,6 +7,7 @@ The extension reads projects and their build configurations directly, then creat
 ## Features
 
 - Detects IAR projects in the opened workspace.
+- Detects the actual IAR workspace (`.eww`) by its contents; the filename is unrestricted.
 - Lets you select individual IAR build configurations.
 - Generates build, flash, debug, and attach actions.
 - Adds a generation button to the IAR Build project view.

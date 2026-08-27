@@ -4,6 +4,8 @@
 
 - Use the toolchain selected in the official IAR Build extension.
 - Keep `iarAutoConfig.iarPath` as a fallback when no IAR toolchain is selected.
+- Detect arbitrary `.eww` filenames from their project references instead of assuming `Project.eww`.
+- Do not emit a nonexistent workspace when a project has no `.eww` file.
 
 ## 1.2.0
 

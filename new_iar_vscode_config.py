@@ -22,7 +22,7 @@ class Project:
     name: str
     configuration: str
     ewp: str
-    eww: str
+    eww: str | None
     working_directory: str
     out: str
     device: str
@@ -87,7 +87,50 @@ def target_files(device: str, iar_config: Path) -> tuple[Path, Path, Path, str, 
     return ddf, macro, loader, cpu, fpu
 
 
-def read_projects(root: Path, ewp: Path, iar_config: Path) -> list[Project]:
+def workspace_project_paths(eww: Path) -> list[Path]:
+    """Return absolute .ewp paths referenced by an IAR workspace."""
+    try:
+        xml_root = ET.parse(eww).getroot()
+    except (ET.ParseError, OSError):
+        return []
+
+    result: list[Path] = []
+    for node in xml_root.findall("./project/path"):
+        raw = (node.text or "").strip()
+        if not raw:
+            continue
+        expanded = re.sub(r"^\$WS_DIR\$[\\/]?", "", raw, flags=re.IGNORECASE)
+        candidate = Path(expanded.replace("\\", "/"))
+        if not candidate.is_absolute():
+            candidate = eww.parent / candidate
+        result.append(candidate.resolve())
+    return result
+
+
+def find_project_workspaces(root: Path) -> dict[Path, Path]:
+    """Map each .ewp to the real .eww that references it, regardless of name."""
+    matches: dict[Path, list[Path]] = {}
+    eww_files = sorted(
+        (path for path in root.rglob("*") if path.is_file() and path.suffix.lower() == ".eww"),
+        key=lambda path: str(path).lower(),
+    )
+    for eww in eww_files:
+        for ewp in workspace_project_paths(eww):
+            matches.setdefault(ewp, []).append(eww.resolve())
+
+    selected: dict[Path, Path] = {}
+    for ewp, candidates in matches.items():
+        candidates.sort(key=lambda eww: (eww.parent != ewp.parent, str(eww).lower()))
+        selected[ewp] = candidates[0]
+    return selected
+
+
+def read_projects(
+    root: Path,
+    ewp: Path,
+    iar_config: Path,
+    project_workspaces: dict[Path, Path],
+) -> list[Project]:
     xml_root = ET.parse(ewp).getroot()
     configurations = xml_root.findall("configuration")
     if not configurations:
@@ -108,11 +151,12 @@ def read_projects(root: Path, ewp: Path, iar_config: Path) -> list[Project]:
         exe_path = option_value(configuration, "ExePath") or f"{configuration_name}/Exe"
         out_name = option_value(configuration, "IlinkOutputFile") or f"{ewp.stem}.out"
         out_file = ewp.parent / Path(exe_path.replace("\\", "/")) / out_name
+        eww = project_workspaces.get(ewp.resolve())
         result.append(Project(
             name=configuration_name,
             configuration=configuration_name,
             ewp=vscode_path(root, ewp),
-            eww=vscode_path(root, ewp.parent / "Project.eww"),
+            eww=vscode_path(root, eww) if eww else None,
             working_directory=vscode_path(root, project_root),
             out=vscode_path(root, out_file),
             device=device,
@@ -127,12 +171,13 @@ def read_projects(root: Path, ewp: Path, iar_config: Path) -> list[Project]:
 
 def find_projects(root: Path, iar_config: Path) -> list[Project]:
     projects: list[Project] = []
+    project_workspaces = find_project_workspaces(root)
     for ewp in sorted(root.rglob("*.ewp")):
         if any(part in IGNORED_DIRS for part in ewp.parts):
             continue
         if re.match(r"^(Backup of|Copy of|~)", ewp.name, re.IGNORECASE):
             continue
-        projects.extend(read_projects(root, ewp, iar_config))
+        projects.extend(read_projects(root, ewp, iar_config, project_workspaces))
     if not projects:
         raise FileNotFoundError(f"No IAR .ewp projects found under: {root}")
     return projects
@@ -215,20 +260,24 @@ def make_files(projects: list[Project], iar: Path, modes: set[str]) -> dict[str,
                 "preLaunchTask": flash,
                 "command": f'powershell -NoProfile -Command "Write-Host \'{project.name}: firmware downloaded successfully.\'"',
             })
-        if project.eww not in workspaces:
+        if project.eww is not None and project.eww not in workspaces:
             workspaces[project.eww] = {
                 "configs": {project.ewp: project.configuration},
                 "selected": {"path": project.ewp},
             }
 
+    iar_vsc: dict[str, object] = {
+        "workbench": {"path": str(iar)},
+    }
+    if workspaces:
+        first_workspace = next(iter(workspaces))
+        iar_vsc["workspace"] = {"path": first_workspace}
+        iar_vsc["workspaces"] = workspaces
+
     return {
         "tasks.json": {"version": "2.0.0", "tasks": tasks},
         "launch.json": {"version": "0.2.0", "configurations": launches},
-        "iar-vsc.json": {
-            "workspace": {"path": projects[0].eww},
-            "workspaces": workspaces,
-            "workbench": {"path": str(iar)},
-        },
+        "iar-vsc.json": iar_vsc,
     }
 
 
