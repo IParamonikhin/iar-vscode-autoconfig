@@ -1,0 +1,88 @@
+{
+    "name": "iar-vscode-autoconfig",
+    "displayName": "IAR VS Code Auto Config",
+    "description": "Automatically generates VS Code build, flash, debug, and attach configurations for IAR projects.",
+    "version": "1.2.1",
+    "publisher": "paramonikhin",
+    "license": "MIT",
+    "icon": "icon.png",
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/IParamonikhin/iar-vscode-autoconfig.git"
+    },
+    "homepage": "https://github.com/IParamonikhin/iar-vscode-autoconfig#readme",
+    "bugs": {
+        "url": "https://github.com/IParamonikhin/iar-vscode-autoconfig/issues"
+    },
+    "engines": {
+        "vscode": "^1.85.0"
+    },
+    "categories": [
+        "Programming Languages",
+        "Debuggers",
+        "Other"
+    ],
+    "keywords": [
+        "iar",
+        "embedded",
+        "ewarm",
+        "stm32",
+        "build",
+        "flash",
+        "debug"
+    ],
+    "extensionDependencies": [
+        "iarsystems.iar-build",
+        "iarsystems.iar-debug"
+    ],
+    "activationEvents": [
+        "workspaceContains:**/*.ewp",
+        "onCommand:iarAutoConfig.generate"
+    ],
+    "main": "./extension.js",
+    "files": [
+        "extension.js",
+        "new_iar_vscode_config.py",
+        "icon.png",
+        "README.md",
+        "CHANGELOG.md",
+        "LICENSE"
+    ],
+    "contributes": {
+        "commands": [
+            {
+                "command": "iarAutoConfig.generate",
+                "title": "Regenerate VS Code Build/Flash/Debug Files",
+                "category": "IAR Build",
+                "icon": "$(tools)"
+            }
+        ],
+        "menus": {
+            "view/title": [
+                {
+                    "command": "iarAutoConfig.generate",
+                    "when": "view == iar-project",
+                    "group": "navigation@99"
+                }
+            ]
+        },
+        "configuration": {
+            "title": "IAR Auto Config",
+            "properties": {
+                "iarAutoConfig.generateOnOpen": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Generate VS Code configuration automatically when an IAR project is opened and no configuration files exist."
+                },
+                "iarAutoConfig.iarPath": {
+                    "type": "string",
+                    "default": "C:\\Program Files (x86)\\IAR Systems\\Embedded Workbench 9.60",
+                    "description": "Fallback IAR installation path, used only when IAR Build has no selected toolchain."
+                }
+            }
+        }
+    },
+    "devDependencies": {
+        "@vscode/vsce": "^3.9.2"
+    }
+}

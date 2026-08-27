@@ -10,6 +10,7 @@ The extension reads projects and their build configurations directly, then creat
 - Lets you select individual IAR build configurations.
 - Generates build, flash, debug, and attach actions.
 - Adds a generation button to the IAR Build project view.
+- Uses the toolchain currently selected in the official IAR Build extension.
 - Supports STM32L4, STM32F4, STM32F1, and STM32F0 families.
 - Can generate configuration automatically when a project is opened for the first time.
 
@@ -32,7 +33,11 @@ Existing generated files are replaced only after confirmation. Automatic generat
 ## Settings
 
 - `iarAutoConfig.generateOnOpen`: enable automatic generation for a new workspace.
-- `iarAutoConfig.iarPath`: path to the IAR Embedded Workbench installation.
+- `iarAutoConfig.iarPath`: fallback installation path used only when IAR Build has no selected toolchain.
+
+When multiple IAR installations are available, select the required one with
+**IAR Build: Select Toolchain**. Generated build, flash, debug, and attach
+configurations will use that same installation.
 
 ## Supported actions
 
@@ -43,5 +48,3 @@ Existing generated files are replaced only after confirmation. Automatic generat
 ## Known limitations
 
 The extension currently targets IAR Embedded Workbench for Arm projects on Windows. Device and flash-loader information is derived from the IAR project files and installed IAR configuration files.
-
-
