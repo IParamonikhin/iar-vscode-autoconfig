@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate VS Code build/flash/debug files for IAR STM32 projects."""
+"""Generate VS Code build/flash/debug files for supported IAR Arm projects."""
 
 from __future__ import annotations
 
@@ -15,6 +15,10 @@ from pathlib import Path
 
 DEFAULT_IAR = Path(r"C:\Program Files (x86)\IAR Systems\Embedded Workbench 9.60")
 IGNORED_DIRS = {"Debug", "Release", "Exe", "Obj", "List", "BrowseInfo"}
+DEVICE_VENDORS = {
+    "GD32": "GD",
+    "APM32": "Geehy",
+}
 
 
 @dataclass
@@ -47,7 +51,79 @@ def option_value(configuration: ET.Element, option_name: str) -> str | None:
     return None
 
 
+def parse_i79(path: Path) -> dict[str, dict[str, str]]:
+    """Read the small INI-like subset used by IAR device description files."""
+    sections: dict[str, dict[str, str]] = {}
+    current: dict[str, str] | None = None
+    for raw_line in path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith((";", "#", "//")):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            current = sections.setdefault(line[1:-1].strip().casefold(), {})
+            continue
+        if current is not None and "=" in line:
+            key, value = line.split("=", 1)
+            current[key.strip().casefold()] = value.strip()
+    return sections
+
+
+def toolkit_config_path(value: str, iar_config: Path) -> Path:
+    normalized = value.replace("\\", "/")
+    prefix = "$TOOLKIT_DIR$/config/"
+    if normalized.casefold().startswith(prefix.casefold()):
+        normalized = normalized[len(prefix):]
+    return iar_config / Path(normalized)
+
+
+def database_target_files(
+    device: str,
+    iar_config: Path,
+    vendor: str,
+) -> tuple[Path, Path, Path, str, str]:
+    device_root = iar_config / "devices" / vendor
+    matches = [
+        path for path in device_root.rglob("*.i79")
+        if path.stem.casefold() == device.casefold()
+    ]
+    if not matches:
+        raise FileNotFoundError(
+            f"IAR device description not found for '{device}' under: {device_root}"
+        )
+    if len(matches) > 1:
+        raise ValueError(
+            f"Multiple IAR device descriptions found for '{device}': "
+            + ", ".join(str(path) for path in matches)
+        )
+
+    data = parse_i79(matches[0])
+    try:
+        chip = data["chip"]
+        ddf_name = data["ddf file"]["name"]
+        loader_name = data["flash loader"]["little"]
+        cpu = data["core"]["name"]
+        fpu = chip["fpu"]
+        macro_name = chip["devicemacros"]
+    except KeyError as exc:
+        raise ValueError(
+            f"Incomplete IAR device description for '{device}': {matches[0]} "
+            f"(missing {exc})"
+        ) from exc
+
+    ddf = iar_config / "debugger" / Path(ddf_name.replace("\\", "/"))
+    macro = toolkit_config_path(macro_name, iar_config)
+    loader = toolkit_config_path(loader_name, iar_config)
+    for required in (ddf, macro, loader):
+        if not required.is_file():
+            raise FileNotFoundError(f"IAR target file not found: {required}")
+    return ddf, macro, loader, cpu, fpu
+
+
 def target_files(device: str, iar_config: Path) -> tuple[Path, Path, Path, str, str]:
+    for prefix, vendor in DEVICE_VENDORS.items():
+        if device.upper().startswith(prefix):
+            return database_target_files(device, iar_config, vendor)
+
     ddf = iar_config / "debugger" / "ST" / f"{device}.ddf"
     if re.fullmatch(r"STM32L4\d{2}K([A-Z0-9])", device):
         memory_code = device[-1]
@@ -145,7 +221,7 @@ def read_projects(
         if not raw_device:
             raise ValueError(f"Cannot find OGChipSelectEditMenu in {ewp} [{configuration_name}]")
         device = re.split(r"\s+", raw_device)[0]
-        if not re.fullmatch(r"STM32[A-Z0-9]+", device):
+        if not re.fullmatch(r"(?:STM32|GD32|APM32)[A-Za-z0-9]+", device):
             raise ValueError(f"Unsupported or unknown MCU '{device}' in {ewp}")
         ddf, macro, loader, cpu, fpu = target_files(device, iar_config)
         exe_path = option_value(configuration, "ExePath") or f"{configuration_name}/Exe"

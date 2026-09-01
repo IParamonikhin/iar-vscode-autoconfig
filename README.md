@@ -13,6 +13,7 @@ The extension reads projects and their build configurations directly, then creat
 - Adds a generation button to the IAR Build project view.
 - Uses the toolchain currently selected in the official IAR Build extension.
 - Supports STM32L4, STM32F4, STM32F1, and STM32F0 families.
+- Supports GD32 and APM32 devices present in the selected IAR installation.
 - Can generate configuration automatically when a project is opened for the first time.
 
 ## Requirements
@@ -48,4 +49,4 @@ configurations will use that same installation.
 
 ## Known limitations
 
-The extension currently targets IAR Embedded Workbench for Arm projects on Windows. Device and flash-loader information is derived from the IAR project files and installed IAR configuration files.
+The extension currently targets IAR Embedded Workbench for Arm projects on Windows. Device and flash-loader information is derived from the IAR project files and installed IAR configuration files. GD32 and APM32 support follows the device database shipped with the selected IAR toolchain.

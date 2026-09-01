@@ -1,5 +1,9 @@
 # Change Log
 
+## 1.3.0
+
+- Added GD32 and APM32 device support using the selected IAR toolchain's device database.
+
 ## 1.2.1
 
 - Use the toolchain selected in the official IAR Build extension.
